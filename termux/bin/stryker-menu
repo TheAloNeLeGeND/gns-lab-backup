@@ -1,0 +1,36 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+STRYKER_CHROOT="/data/local/stryker/release"
+
+while true; do
+  clear
+  echo "======================================="
+  echo "      STRYKER + TERMUX LAB MENU        "
+  echo "======================================="
+  echo " 1) Hydra Lab Menu (Stryker Chroot)"
+  echo " 2) Stryker Crack (Handshakes)"
+  echo " 3) Stryker Doctor (Check / Fix Mounts)"
+  echo " 4) Open Stryker Chroot Shell"
+  echo " 5) Browse Stryker App Data & Captures"
+  echo " 6) Open Original Termux Lab Menu"
+  echo " 0) Exit"
+  echo "======================================="
+  read -p "Select [0-6]: " opt
+
+  case $opt in
+    1) hydra-lab ;;
+    2) command -v stryker-crack >/dev/null && stryker-crack || { echo "stryker-crack not found"; sleep 2; } ;;
+    3) command -v stryker-doctor >/dev/null && stryker-doctor || { echo "stryker-doctor not found"; sleep 2; } ;;
+    4) su -c "chroot '$STRYKER_CHROOT' /bin/sh -c 'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; exec /bin/sh -l'" ;;
+    5)
+      echo "--- /sdcard/Stryker ---"
+      ls -la /sdcard/Stryker 2>/dev/null
+      echo "--- Stryker App Files ---"
+      su -c "ls -la /data/data/com.zalexdev.stryker/files 2>/dev/null"
+      read -p "Press Enter to continue..."
+      ;;
+    6) command -v lab >/dev/null && lab || { echo "lab menu not found"; sleep 2; } ;;
+    0) exit 0 ;;
+    *) echo "Invalid option"; sleep 1 ;;
+  esac
+done

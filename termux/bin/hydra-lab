@@ -1,0 +1,131 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+STRYKER_CHROOT="/data/local/stryker/release"
+STRYKER_DATA="/data/data/com.zalexdev.stryker/files"
+LOG_DIR="/sdcard/Stryker/hydra-logs"
+THREADS=4
+mkdir -p "$LOG_DIR"
+
+check_engine() {
+  if su -c "[ -x '$STRYKER_CHROOT/usr/local/bin/hydra' ] || [ -x '$STRYKER_CHROOT/usr/bin/hydra' ]" 2>/dev/null; then
+    echo "Stryker Chroot ($STRYKER_CHROOT)"
+  elif su -c "[ -d '$STRYKER_CHROOT' ]" 2>/dev/null; then
+    echo "Chroot Found (Hydra Binary Missing)"
+  else
+    echo "NOT FOUND"
+  fi
+}
+
+run_hydra() {
+  local stamp
+  stamp=$(date +%Y%m%d_%H%M%S)
+  local logfile="$LOG_DIR/hydra_${stamp}.log"
+  local cmd
+  printf -v cmd '%q ' hydra -t "$THREADS" -V "$@"
+
+  echo "[*] Running inside Stryker Chroot..."
+  echo "[*] Log: $logfile"
+  su -c "chroot '$STRYKER_CHROOT' /bin/sh -c 'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; $cmd'" | tee "$logfile"
+}
+
+show_wordlists() {
+  echo "--- Stryker & SDCard Wordlists ---"
+  su -c "find '$STRYKER_CHROOT/root' '$STRYKER_CHROOT/usr/share/wordlists' '$STRYKER_DATA' /sdcard/Stryker /sdcard -maxdepth 3 -type f \( -name '*.txt' -o -name '*.lst' -o -name '*rockyou*' \) 2>/dev/null | head -n 15"
+  echo "----------------------------------"
+  echo "(Use chroot paths, e.g. /sdcard/... or /usr/share/wordlists/...)"
+}
+
+while true; do
+  clear
+  ENGINE=$(check_engine)
+  echo "======================================="
+  echo "         HYDRA LAB (STRYKER)           "
+  echo "======================================="
+  echo " Engine : $ENGINE"
+  echo " Threads: $THREADS | Logs: /sdcard/Stryker/hydra-logs"
+  echo "======================================="
+  echo " 1) SSH"
+  echo " 2) FTP"
+  echo " 3) Telnet"
+  echo " 4) HTTP-GET (Router Basic Auth)"
+  echo " 5) HTTP-POST Form"
+  echo " 6) SMB"
+  echo " 7) Custom Hydra Args"
+  echo " 8) View Saved Logs"
+  echo " 9) Change Thread Count (Current: $THREADS)"
+  echo " 0) Back / Exit"
+  echo "======================================="
+  read -p "Select [0-9]: " choice
+
+  case $choice in
+    1|2|3|6)
+      case $choice in
+        1) proto="ssh" ;;
+        2) proto="ftp" ;;
+        3) proto="telnet" ;;
+        6) proto="smb" ;;
+      esac
+      read -p "Target IP: " ip
+      read -p "Port (blank for default): " port
+      read -p "Username (or userlist path): " user
+      show_wordlists
+      read -p "Password list path: " passlist
+
+      uflag="-l"
+      su -c "[ -f '$STRYKER_CHROOT$user' ] || [ -f '$user' ]" 2>/dev/null && uflag="-L"
+      parg=()
+      [ -n "$port" ] && parg=(-s "$port")
+
+      run_hydra "$uflag" "$user" -P "$passlist" "${parg[@]}" "${proto}://${ip}"
+      read -p "Press Enter to continue..."
+      ;;
+    4)
+      read -p "Target IP (e.g. 192.168.1.1): " ip
+      read -p "Path (default /): " path
+      path=${path:-/}
+      read -p "Username (or userlist path): " user
+      show_wordlists
+      read -p "Password list path: " passlist
+
+      uflag="-l"
+      su -c "[ -f '$STRYKER_CHROOT$user' ] || [ -f '$user' ]" 2>/dev/null && uflag="-L"
+
+      run_hydra "$uflag" "$user" -P "$passlist" "$ip" http-get "$path"
+      read -p "Press Enter to continue..."
+      ;;
+    5)
+      read -p "Target IP/Host: " ip
+      read -p "Form string (e.g. /login.php:user=^USER^&pass=^PASS^:Invalid): " form
+      read -p "Username (or userlist path): " user
+      show_wordlists
+      read -p "Password list path: " passlist
+
+      uflag="-l"
+      su -c "[ -f '$STRYKER_CHROOT$user' ] || [ -f '$user' ]" 2>/dev/null && uflag="-L"
+
+      run_hydra "$uflag" "$user" -P "$passlist" "$ip" http-post-form "$form"
+      read -p "Press Enter to continue..."
+      ;;
+    7)
+      read -p "Enter full hydra arguments: " -a custom_args
+      run_hydra "${custom_args[@]}"
+      read -p "Press Enter to continue..."
+      ;;
+    8)
+      ls -lt "$LOG_DIR"
+      read -p "Log filename to view (Enter to cancel): " fname
+      [ -n "$fname" ] && [ -f "$LOG_DIR/$fname" ] && less "$LOG_DIR/$fname"
+      ;;
+    9)
+      read -p "New thread count (recommended 2-6): " new_t
+      [[ "$new_t" =~ ^[0-9]+$ ]] && THREADS="$new_t"
+      ;;
+    0)
+      exit 0
+      ;;
+    *)
+      echo "Invalid choice."
+      sleep 1
+      ;;
+  esac
+done

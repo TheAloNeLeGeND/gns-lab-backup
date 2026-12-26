@@ -1,0 +1,14 @@
+# Secrets & Auth
+.config/gh/
+.ssh/
+*.key
+*.pem
+.env
+
+# Large / Unnecessary files
+node_modules/
+.cache/
+.npm/
+*.tar.gz
+*.zip
+*.img
