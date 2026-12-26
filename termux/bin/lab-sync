@@ -1,0 +1,38 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -e
+
+BACKUP_DIR="$HOME/lab-backup"
+TERMUX_TAR="/data/data/com.termux/files/usr/bin/tar"
+UID_NUM=$(id -u)
+GID_NUM=$(id -g)
+
+echo "[*] Syncing Termux files..."
+mkdir -p "$BACKUP_DIR/termux/bin" "$BACKUP_DIR/stryker"
+
+cp ~/.zshrc ~/.hud_root.sh ~/.lab_banner.sh ~/lab-hud.js ~/crash_log_backup.md "$BACKUP_DIR/termux/" 2>/dev/null || true
+cp -r ~/.termux ~/lab ~/hydra-logs "$BACKUP_DIR/termux/" 2>/dev/null || true
+cp "$PREFIX/bin/hydra-lab" "$PREFIX/bin/stryker-menu" "$PREFIX/bin/lab-sync" "$BACKUP_DIR/termux/bin/" 2>/dev/null || true
+pkg list-installed > "$BACKUP_DIR/termux/pkg-list.txt"
+
+# Strip nested .git folders in the backup copy so all files are tracked
+find "$BACKUP_DIR/termux" -mindepth 2 -name ".git" -type d -exec rm -rf {} +
+
+echo "[*] Syncing Stryker data..."
+if su -mm -c "[ -d /data/media/0/Stryker ]"; then
+  su -mm -c "$TERMUX_TAR -cf - -C /data/media/0/Stryker . | $TERMUX_TAR -xf - -C $BACKUP_DIR/stryker/"
+  su -c "chown -R ${UID_NUM}:${GID_NUM} $BACKUP_DIR/stryker/"
+else
+  echo "[!] /data/media/0/Stryker not found, skipping."
+fi
+
+echo "[*] Pushing to GitHub..."
+cd "$BACKUP_DIR"
+git add -A
+
+if git diff --cached --quiet; then
+  echo "[✓] Already up to date. Nothing to push."
+else
+  git commit -m "Backup sync: $(date '+%Y-%m-%d %H:%M')"
+  git push
+  echo "[✓] Backup pushed to gns-lab-backup."
+fi
